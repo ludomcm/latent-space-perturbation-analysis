@@ -156,6 +156,11 @@ Source: `attack_counts_clean.csv`, `split_counts.csv` (2026-12-22).
   second". Check the official definition before describing it in the thesis.
 - **Open check (Step 3):** ablation with and without these two columns, cap 1e8 vs 1e9.
 - **Risk:** residual shortcut (mitm). Check in Step 3 by training the classifier with and without these two columns.
+**Recomputation test:** with duration > 0, ratio = column / total bytes is exactly 1 in ~60% of rows and > 1 in ~40%,
+  never < 1. With duration == 0, ratio > 1 only in ~10%. So the column is not bytes / duration in ms and cannot be
+  reliably recomputed from bytes and duration.
+- **Consequence for Step 5:** treat the two columns as a group with IN_BYTES / OUT_BYTES (same multiplicative factor)
+  or drop them. Decide after the Step 3 ablation (with / without these two columns).
 
 ### Status
 - Step 1 completed and merged into `main` with tag `phase1`.
