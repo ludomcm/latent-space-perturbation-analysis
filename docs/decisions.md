@@ -108,6 +108,42 @@ Source: `attack_counts_clean.csv`, `split_counts.csv` (2026-12-22).
 - Hypothesis (not verified): without payload, application-layer attacks look like benign HTTP traffic.
 - Consequence to expect: strong overlap of dos / injection / xss in the latent space.
 
+## 2026-12-23 · Step 2 · EDA on train
+
+### D12. Gap in the audit
+- The audit looked for NaN, inf and negative values, but not for implausible finite values.
+- The first look at the train overview showed `SRC_TO_DST_SECOND_BYTES` with a max of ~8.9e304 and
+  `DST_TO_SRC_SECOND_BYTES` with ~1.9e219, which are physically impossible; skewness was NaN (overflow).
+- Possible 32-bit caps to check: flow duration (max 4,294,966) and the two throughput columns (max ~4.29e9).
+- Possible redundant columns to check: LONGEST_FLOW_PKT / MAX_IP_PKT_LEN, TCP_FLAGS vs client|server, ICMP_TYPE vs ICMP_IPV4_TYPE.
+- Lesson: add quantile and range checks to the audit routine of any new dataset (CIC-2018, UNSW-NB15).
+
+### D13. Redundant columns (verified on train, fraction = 1.0)
+- `MAX_IP_PKT_LEN` == `LONGEST_FLOW_PKT` → drop `MAX_IP_PKT_LEN`.
+- `TCP_FLAGS` == `CLIENT_TCP_FLAGS | SERVER_TCP_FLAGS` → drop `TCP_FLAGS`.
+- `ICMP_IPV4_TYPE` == `ICMP_TYPE // 256` → drop `ICMP_IPV4_TYPE`.
+- Features: 38 → 35.
+
+### D14. Artifacts found in train
+- `FLOW_DURATION_MILLISECONDS`: 70.8% of train rows are ≈ 4,294,967 ms (2^32 µs in ms), a probable
+  32-bit wrap-around. The share depends on the class (ddos 95.6%, password 87.2%, ..., dos 26.3%), so
+  it is a potential shortcut and breaks the meaning of "duration" for the perturbation experiment.
+- **Verified:** on wrapped rows (585,856 in train) the reconstructed duration `4294967 - value` is >= max(DURATION_IN,
+  DURATION_OUT) in 100% of rows and equal in 97.3% (99th percentile of the difference: 47 ms). Non-wrapped rows
+  (241,588) all have duration 0. Encoding: 0 for flows < 1 ms, `4294967 - duration` otherwise.
+- `SRC_TO_DST_SECOND_BYTES` / `DST_TO_SRC_SECOND_BYTES`: 612 rows above 1e12, only Benign (399) and
+  mitm (213, i.e. 8.8% of mitm in train).
+- Throughput columns: only 23 rows above 4e9, no action needed.
+
+### D15. Duration fix
+- **Decision:** in script 01, `duration = 4294967 - value` where value > 4e6, after asserting on the full dataset that
+  all other values are 0 (so the mapping is one-to-one and row counts do not change).
+- **Why:** the raw column mostly encoded "flow longer than 1 ms" and its share depends on the class (shortcut), and
+  the duration is one of the features to perturb in Step 5.
+- Not replaced with max(in, out): in ~2.6% of rows the flow duration is legitimately longer.
+- Applied: 3,127,422 raw rows corrected; row counts unchanged after cleaning (1,034,305)
+
+
 ### Status
 - Step 1 completed and merged into `main` with tag `phase1`.
 - Next: EDA on the train set only (`01_eda_train`), then the preprocessing pipeline (Step 2).

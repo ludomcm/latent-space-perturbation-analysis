@@ -31,6 +31,15 @@ feat = [c for c in df.columns if c not in LABELS]
 n0 = len(df)
 print("loaded:", n0)
 
+# 1b. wrapped duration: stored value = 4294967 - true duration (2^32 us in ms)
+WRAP_MS = 4_294_967
+col = "FLOW_DURATION_MILLISECONDS"
+wrapped = df[col] > 4_000_000
+assert (df.loc[~wrapped, col] == 0).all(), "non-wrapped durations are not all 0"
+df.loc[wrapped, col] = WRAP_MS - df.loc[wrapped, col]
+assert df[col].between(0, 4_000_000).all()
+print("wrapped durations fixed:", int(wrapped.sum()))
+
 # 2. exact duplicates (same features and same label)
 df = df.drop_duplicates(subset=feat + ["Attack"], keep="first")
 n1 = len(df)
