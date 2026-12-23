@@ -147,8 +147,14 @@ Source: `attack_counts_clean.csv`, `split_counts.csv` (2026-12-22).
 - 612 train rows above 1e12 (Benign 399 = 0.18% of Benign, mitm 213 = 8.8% of mitm), max ~8.9e304.
 - Not explained by tiny durations (median 359 ms vs 156 ms on normal rows); these rows are heavier
   (median IN_BYTES 37,343 vs 974, IN_PKTS 153 vs 8), but a quarter have only 1-2 packets. Cause unknown.
-- **Planned decision:** constant cap as the first pipeline step (not in script 01, to keep row counts and the saved split
-  unchanged). A fixed domain cap is not learned from data, so no leakage.
+- **Decision (working):** constant cap at 1e8 as the first pipeline step, before `log1p`. Not in script 01 (would change
+  duplicates and the saved split). A fixed domain cap is not learned from data, so no leakage.
+- **Evidence:** the main distribution ends at ~1e8 (per-decade count drops 23x for SRC, 90x for DST); above 1e8 there are
+  4,968 (SRC) and 2,979 (DST) train rows. Above 1e8: mitm 12.8% / 11.7% of the class, backdoor 8.5%, Benign 1.7% / 0.33%,
+  other classes < 1.2%. DST has a cluster of 1,127 injection rows in 1e9-1e10.
+- **Column meaning:** the value exceeds the total bytes in ~31-32% of rows (median ratio = 1), so it is not "bytes in the busiest
+  second". Check the official definition before describing it in the thesis.
+- **Open check (Step 3):** ablation with and without these two columns, cap 1e8 vs 1e9.
 - **Risk:** residual shortcut (mitm). Check in Step 3 by training the classifier with and without these two columns.
 
 ### Status
