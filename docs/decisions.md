@@ -143,6 +143,13 @@ Source: `attack_counts_clean.csv`, `split_counts.csv` (2026-12-22).
 - Not replaced with max(in, out): in ~2.6% of rows the flow duration is legitimately longer.
 - Applied: 3,127,422 raw rows corrected; row counts unchanged after cleaning (1,034,305)
 
+### D16. Implausible `*_SECOND_BYTES` values (decision pending the cap)
+- 612 train rows above 1e12 (Benign 399 = 0.18% of Benign, mitm 213 = 8.8% of mitm), max ~8.9e304.
+- Not explained by tiny durations (median 359 ms vs 156 ms on normal rows); these rows are heavier
+  (median IN_BYTES 37,343 vs 974, IN_PKTS 153 vs 8), but a quarter have only 1-2 packets. Cause unknown.
+- **Planned decision:** constant cap as the first pipeline step (not in script 01, to keep row counts and the saved split
+  unchanged). A fixed domain cap is not learned from data, so no leakage.
+- **Risk:** residual shortcut (mitm). Check in Step 3 by training the classifier with and without these two columns.
 
 ### Status
 - Step 1 completed and merged into `main` with tag `phase1`.
