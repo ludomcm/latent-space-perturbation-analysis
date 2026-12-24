@@ -162,6 +162,30 @@ Source: `attack_counts_clean.csv`, `split_counts.csv` (2026-12-22).
 - **Consequence for Step 5:** treat the two columns as a group with IN_BYTES / OUT_BYTES (same multiplicative factor)
   or drop them. Decide after the Step 3 ablation (with / without these two columns).
 
+### D18. Column families (working decisions, train EDA, cap 1e8 applied)
+- Dropped as redundant (D13): MAX_IP_PKT_LEN, TCP_FLAGS, ICMP_IPV4_TYPE → 35 features.
+- Categorical (one-hot, `min_frequency=0.001`, unseen/rare → "infrequent"): PROTOCOL (6), DNS_QUERY_TYPE (12),
+  FTP_COMMAND_RET_CODE (17, 99.56% zero), L7_PROTO (199; top 10 cover 96.9% of train).
+- TCP flags: CLIENT/SERVER_TCP_FLAGS decomposed into bits; keep a bit if it is set in >= 0.1% of train rows
+  (client: FIN, SYN, RST, PSH, ACK, URG; server: FIN, SYN, RST, PSH, ACK). URG is set in 8,402 client rows (1.0%) but
+  only 4 server rows; ECE/CWR < 0.05% (dropped). (An earlier inference from max = 223 that URG is never set was wrong.)
+- `log1p` + scaler: 23 non-negative magnitude columns with skew > 1.5 (bytes, packets, durations, rates, counts, SECOND_BYTES, DNS_TTL_ANSWER).
+  Scaler only: MIN_IP_PKT_LEN, TCP_WIN_MAX_IN/OUT, MIN_TTL, MAX_TTL (bounded header fields; TTL skew 1.64/1.68 is not a long-tail effect).
+- Rule: log1p iff skew > 1.5 (train, after cap) AND the column is a non-negative magnitude. Domain-guided exception stated in the thesis.
+- Duration skew after the fix: 101.3 (was -0.92 before D15).
+- **Anomaly:** ICMP_TYPE != 0 in 17.7% of rows while only 1.66% are ICMP/ICMPv6 flows; some values are not valid ICMP
+  types (e.g. 32256, 37120). Decision after the crosstab by protocol and class. ICMP_TYPE anomaly resolved in D19.
+
+### D19. ICMP_TYPE
+- 17.72% of train rows have ICMP_TYPE != 0 but only 1.66% are ICMP/ICMPv6 flows. For ICMP (1) and ICMPv6 (58) the field is
+  non-zero in 98.6% / 100%; for TCP it is non-zero in 18.1% (~133,000 rows, ~91% of all non-zero values); UDP and IGMP: 0%.
+- The share of non-zero values depends on the class: password 35.9%, Benign 21.9%, ransomware 20.1%, ddos 10.7%, xss 10.7%,
+  injection 10.1%, others <= 1.1% (backdoor, mitm, scanning, dos). Cause unknown; candidate shortcut.
+- **Decision (working):** in the pipeline (not script 01), set ICMP_TYPE = 0 where PROTOCOL not in {1, 58}, then one-hot with
+  `min_frequency=0.001`. Fixed domain rule, no learned parameter.
+- **Open check (Step 3):** ablation with raw / masked / dropped ICMP_TYPE.
+- DNS_QUERY_TYPE != 0: mitm 86.6%, dos 43.6%, Benign 29.6%, others < 1.2%: plausible (DNS spoofing in mitm), kept; included in the ablation.
+
 ### Status
 - Step 1 completed and merged into `main` with tag `phase1`.
 - Next: EDA on the train set only (`01_eda_train`), then the preprocessing pipeline (Step 2).
