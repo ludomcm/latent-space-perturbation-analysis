@@ -186,9 +186,32 @@ Source: `attack_counts_clean.csv`, `split_counts.csv` (2026-12-22).
 - **Open check (Step 3):** ablation with raw / masked / dropped ICMP_TYPE.
 - DNS_QUERY_TYPE != 0: mitm 86.6%, dos 43.6%, Benign 29.6%, others < 1.2%: plausible (DNS spoofing in mitm), kept; included in the ablation.
 
+### D20. Correlated features (train, 100,000-row subsample, Spearman, continuous columns)
+- Pairs with |rho| >= 0.95: RETRANSMITTED_IN_BYTES / _PKTS (0.998), RETRANSMITTED_OUT_BYTES / _PKTS (0.997),
+  MIN_TTL / MAX_TTL (0.993), FLOW_DURATION_MILLISECONDS / DURATION_IN (0.971).
+- **Decision:** keep all features (none is an exact duplicate; a VAE tolerates correlated inputs).
+- **Use:** correlated features define perturbation groups for Step 5 (perturb together, read the sensitivity ranking per group).
+- Checks (train): MIN_TTL == MAX_TTL in 98.4% of rows; DURATION_IN == FLOW_DURATION in 88.7%, DURATION_OUT in 83.4%
+  (29.2% of rows have duration 0, where all three are 0, so part of the equality is trivial). Retransmissions are zero in
+  83.9% (IN) / 81.0% (OUT) of rows; among non-zero rows Spearman(bytes, pkts) = 0.833 / 0.821.
+- 0.8 <= |rho| < 0.95: LONGEST_FLOW_PKT / NUM_PKTS_1024_TO_1514_BYTES (0.889), SHORTEST_FLOW_PKT / MIN_IP_PKT_LEN (0.885),
+  FLOW_DURATION / DURATION_OUT (0.882), OUT_BYTES / OUT_PKTS (0.870), DURATION_IN / DURATION_OUT (0.857).
+  IN_BYTES / IN_PKTS is below 0.8 (unexplained).
+
+### D21. Perturbation groups for Step 5 (working, to refine)
+- duration: FLOW_DURATION_MILLISECONDS, DURATION_IN, DURATION_OUT
+- ttl: MIN_TTL, MAX_TTL
+- retransmissions in / out: RETRANSMITTED_*_BYTES + RETRANSMITTED_*_PKTS
+- volume in / out: IN_BYTES + IN_PKTS, OUT_BYTES + OUT_PKTS (physical link, even where rho < 0.95)
+- large / small packets: LONGEST_FLOW_PKT + NUM_PKTS_1024_TO_1514_BYTES, SHORTEST_FLOW_PKT + MIN_IP_PKT_LEN
+- rates (throughput, SECOND_BYTES): not recomputable (D16) → perturbed with the same factor as the volume group of the same direction.
+- To check in Step 5: whether the NUM_PKTS_* bins sum to IN_PKTS + OUT_PKTS (coherence of the packet-size group).
+- Sensitivity rankings are read per group, since correlated features give similar effects.
+
 ### Status
 - Step 1 completed and merged into `main` with tag `phase1`.
-- Next: EDA on the train set only (`01_eda_train`), then the preprocessing pipeline (Step 2).
+- EDA on the train set completed (`01_eda_train`)
+- Next: preprocessing pipeline (Step 2).
 
 ## Limits to discuss in the thesis
 - Random split, no time information: near-duplicate flows from the same attack campaign may still be in
